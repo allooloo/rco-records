@@ -8,7 +8,6 @@ import { JWKS, LINK, ORIGIN, DOOR, agentCard, mcpCard, apiCatalog, llms, robots,
 import { TOOLS, WRITERS_DOC, ordered, titleOf } from "./mcp.js";   // AIO-01: + the writer mapping
 import { runExport, exportStatus } from "./export.js";
 import { REGISTER_TOOLS, registerCall, handleAdmin, exportKeys } from "./register.js";
-import { handleApi, API_PATHS } from "./x402.js";   // 2.3.0: the /api 402 door (prices from /facts.json); MCP stays free
 const EXTRA = { tools: REGISTER_TOOLS, call: registerCall };   // RCO-03: the Register
 
 const NEW_APEX = "rco-records.ai", NEW_DOOR = "mcp.rco-records.ai", OLD_APEX = "rco-a2a.ai", OLD_DOOR = "mcp.rco-a2a.ai";
@@ -55,7 +54,6 @@ export default {
       if (KIT[path]) return withLink(await KIT[path](env, request));
       return withLink(notFound(path));
     }
-    if (host === NEW_APEX && API_PATHS.includes(path)) return withLink(await handleApi(request, env, url));
     if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) return new Response("Method Not Allowed", { status: 405, headers: { allow: "GET, HEAD, OPTIONS" } });
     // ALLOOLOO-RCO-01 C: rco-records.ai/mcp is now a page (PAGES); the MCP address, mcp.rco-records.ai/mcp, is unchanged
     if (path === "/writers.json") return withLink(J(WRITERS_DOC));   // AIO-01

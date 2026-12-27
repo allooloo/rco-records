@@ -83,7 +83,7 @@ SPEC = [('<code>v</code>', '1'),
         ('<code>id</code>', '<code>rco:</code> + 20-char base32 of the first 100 bits of <code>hash</code>. Derived, never assigned.'),
         ('<code>seq</code>', 'Monotonic integer across the whole chain.'),
         ('<code>writer</code>', 'The gate that wrote it (<code>allooloo</code>).'),
-        ('<code>caller</code>', 'Who asked: a customer key id, or an x402 wallet handle. Stored as sha256 of the value. Empty when unknown.'),
+        ('<code>caller</code>', 'Who asked: a customer key id. Stored as sha256 of the value. Empty when unknown.'),
         ('<code>subject</code>', 'What was read: the identifier (ISIN, LEI, …).'),
         ('<code>subject_type</code>', '<code>isin</code> | <code>lei</code> | <code>gtin</code> | … — open list.'),
         ('<code>market</code>', 'ISO country or exchange code of the read.'),
@@ -154,7 +154,7 @@ PAGES = {
         UL(['verify_receipt and the verify URL are public and free.', 'write_receipt is for Allooloo\'s gates only, by bearer token.', 'A receipt states what a gate cleared and when; it is not advice, a recommendation, or a statement about the content of the answer beyond its hash.',
             f'Questions: <a href="mailto:{CONTACT}">{CONTACT}</a>.'])], 'Terms of use for RCO Records.'),
     'privacy.html': lambda: plain('/privacy', 'Privacy', 'PRIVACY', [
-        P('No cookies, no trackers, no third-party scripts. The door stores receipts; a receipt holds no personal data: <code>caller</code> is the sha256 of a customer key id or an x402 wallet handle, or empty.'),
+        P('No cookies, no trackers, no third-party scripts. The door stores receipts; a receipt holds no personal data: <code>caller</code> is the sha256 of a customer key id, or empty.'),
         UL(['Requests are served by Cloudflare; standard request logs are kept by the platform for operation and security.', f'Questions: <a href="mailto:{CONTACT}">{CONTACT}</a>.'])], 'Privacy for RCO Records.'),
     'security.html': lambda: plain('/security', 'Report a Security Issue', 'SECURITY', [
         P(f'Report a vulnerability to <a href="mailto:{CONTACT}">{CONTACT}</a>. Machine-readable: <a href="/.well-known/security.txt">/.well-known/security.txt</a>.'),

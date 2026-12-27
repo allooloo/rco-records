@@ -26,7 +26,7 @@ export const TOOLS = [
         rule_version: { type: "string", description: "the rule set and version the gate cleared under" },
         cleared_at: { type: "string", description: "RFC 3339 UTC; stored to the second; the door's clock when absent" },
         answer_hash: { type: "string", description: "sha256:<hex> of the canonical answer bytes the agent received" },
-        caller: { type: "string", description: "who asked, when the gate knows it: x402:<wallet address>; stored only as its sha256" },
+        caller: { type: "string", description: "who asked, when the gate knows it; stored only as its sha256" },
         caller_key: { type: "string", description: "the customer key the reader presented to the gate (RCO-Key); the door checks it and stores sha256(\"key:\" + key id) as caller" },
       },
       required: ["subject", "subject_type", "rule_version"],
@@ -65,7 +65,7 @@ export const WRITERS_DOC = { standard: "RCO-10060", holder: "Allooloo Technologi
     .concat([{ writer: "gsc-hubs", chain: "gsc-hubs", gate: "GreenCore Solutions Corp.'s hub gates — a customer of the door (RCO-03), writing under its own customer key on its own chain", subject_types: ["gtin"], ids: "dec_<first 24 hex of the receipt hash>", caller: "the gsc-hubs key (sha256 of key:<key id>)", note: "receipts are written per customer key and per subject type; no cross-reading" }])
     .concat([{ writer: "agent-bev", chain: "agent-bev", gate: "agent-bev's doors (bev-buyer gate, bev-seller seat) — a customer of the door (RCO-KEY-BEV), writing under its own customer key on its own chain", subject_types: ["gtin"], ids: "dec_<first 24 hex of the receipt hash>", caller: "the agent-bev key (sha256 of key:<key id>)", note: "receipts are written per customer key and per subject type; no cross-reading" }])   // RCO-LIST-01
     .concat([{ writer: "fo-kg", chain: "fo-kg", gate: "Agentic KG Holdings' family-office door (fo-kg: familyofficeknowledgegraph.ai, its apex and node doors) — a customer of the door (RCO-KEY-FO), writing under its own customer key on its own chain", subject_types: ["fo-record"], subject_form: SUBJECT_FORMS["fo-record"], ids: "dec_<first 24 hex of the receipt hash>", caller: "the fo-kg key (sha256 of key:<key id>)", scope: "write_receipt only (the key cannot list, take statements or issue keys)", rule_version: "the door tool that cleared the read", note: "receipts are written per customer key and per subject type; no cross-reading" }])   // RCO-KEY-FO
-    .concat([{ writer: "gettargetmarket", gate: "cmkg-node-gate on the home node door of the subject (the Target Market door, routed by mcp.gettargetmarket.ai)", door: DOOR_WRITERS.gettargetmarket, tools: ["file_target_market", "get_target_market"], caller: "the filer (sha256 of filer:<filer id>) on a filing; the reader's customer key or x402 wallet on a read", answer_hash: "sha256 over the canonical statement version filed or served" }]) };
+    .concat([{ writer: "gettargetmarket", gate: "cmkg-node-gate on the home node door of the subject (the Target Market door, routed by mcp.gettargetmarket.ai)", door: DOOR_WRITERS.gettargetmarket, tools: ["file_target_market", "get_target_market"], caller: "the filer (sha256 of filer:<filer id>) on a filing; the reader's customer key on a read", answer_hash: "sha256 over the canonical statement version filed or served" }]) };
 export async function writerOf(request, env) {
   const m = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization") || ""); if (!m) return null;
   const d = await sha256hex(m[1]);

@@ -47,7 +47,6 @@ export const mcpCard = (version, tools, title = "Allooloo Receipts") => ({   // 
   tools: tools.map((t) => ({ name: t.name, description: t.description, annotations: t.annotations })),
   authentication: { verify_receipt: "none", write_receipt: "Authorization: Bearer <writer token>", list_receipts: "Authorization: Bearer <customer key>", get_statement: "Authorization: Bearer <customer key>", issue_auditor_key: "Authorization: Bearer <customer key>" },
   operator: OPERATOR, surface: ORIGIN, agent_card: `${ORIGIN}/.well-known/agent-card.json`, keyring: `${ORIGIN}/.well-known/jwks.json`, verify: `${ORIGIN}/receipts/{id}`, spec: `${ORIGIN}/#spec`,
-  payment: { page: "https://data-paygo.ai/", x402: `${ORIGIN}/api` },   // TMKT-02 (PAYGO-01): where the mechanism is described
 });
 
 export const apiCatalog = () => ({ linkset: [{ anchor: DOOR, "service-desc": [{ href: `${ORIGIN}/.well-known/mcp.json`, type: "application/json" }], "service-doc": [{ href: `${ORIGIN}/llms.txt`, type: "text/plain" }], status: [{ href: `${ORIGIN}/health.json` }], "service-meta": [{ href: `${ORIGIN}/.well-known/agent-card.json`, type: "application/json" }] }] });
@@ -68,7 +67,7 @@ Canonical JSON: keys sorted, UTF-8, no whitespace. One receipt per cleared read;
 - id — "rco:" + 20-char base32 (RFC 4648, lowercase) of the first 100 bits of hash. Derived, never assigned.
 - seq — monotonic integer across the whole chain.
 - writer — the gate that wrote it.
-- caller — who asked: "sha256:" + hex sha256 of a customer key id or an x402 wallet handle. Empty when unknown.
+- caller — who asked: "sha256:" + hex sha256 of a customer key id. Empty when unknown.
 - subject · subject_type — what was read (isin · lei · gtin · ticker · cmr · … — open list).
 - market — ISO country or exchange code of the read.
 - rule_version — the rule set the gate cleared under.
@@ -91,11 +90,6 @@ A pure function: recompute hash (and id for v1), check sig against kid. Referenc
 - get_statement — customer key; a signed statement of the key's slice, monthly or on demand.
 - issue_auditor_key — customer key; a read-only sub-key on the key's own slice for its auditor.
 
-## x402 (paid calls, $0.01 — prices of record at ${ORIGIN}/facts.json)
-- GET ${ORIGIN}/api — your wallet's own slice of the record; the paid call is receipted first, with caller = sha256("x402:" + your wallet). answer_hash covers the data block without the slice list (which holds this receipt).
-- GET ${ORIGIN}/api/statement?month=YYYY-MM — a signed statement of your wallet's slice.
-- Both rails on Base: x402 USDC (EIP-3009) and x402 USD — Open USD (Permit2, gas sponsored). No 402 on any MCP tool; verify_receipt and the verify URL are always free.
-
 ## RCO Register
 A customer key is issued by Allooloo to a firm and invoiced monthly. The firm's agents present it on Allooloo's doors (header RCO-Key); every receipt they cause carries caller = sha256("key:" + key id). The key reads its own slice (list_receipts), receives a signed monthly statement (get_statement), and a nightly export of the day's rows with a signed manifest into the firm's own bucket. Auditors: ${ORIGIN}/auditors
 ${extra}
@@ -103,7 +97,7 @@ ${extra}
 ${ORIGIN}/receipts/{id} — the same answer as verify_receipt, over GET.
 
 ## Machine kit
-${ORIGIN}/.well-known/agent-card.json · /.well-known/mcp.json · /.well-known/jwks.json · /.well-known/api-catalog · /.well-known/security.txt · /facts.json · /api (x402) · /health.json · /robots.txt · /sitemap.xml
+${ORIGIN}/.well-known/agent-card.json · /.well-known/mcp.json · /.well-known/jwks.json · /.well-known/api-catalog · /.well-known/security.txt · /facts.json · /health.json · /robots.txt · /sitemap.xml
 
 ## Errors
 Typed, in the tool result: not_authorised · invalid_receipt · invalid_id · not_found · store_unavailable · store_error · chain_contention.

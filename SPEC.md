@@ -10,7 +10,7 @@ Canonical JSON: keys sorted, UTF-8, no whitespace. One receipt per cleared read;
 | `id` | `rco:` + 20-char base32 of the first 100 bits of `hash`. Derived, never assigned. |
 | `seq` | Monotonic integer across the whole chain. |
 | `writer` | The gate that wrote it (`allooloo`). |
-| `caller` | Who asked: a customer key id, or an x402 wallet handle. Stored as sha256 of the value. Empty when unknown. |
+| `caller` | Who asked: a customer key id. Stored as sha256 of the value. Empty when unknown. |
 | `subject` | What was read: the identifier (ISIN, LEI, …). |
 | `subject_type` | `isin` \| `lei` \| `gtin` \| … — open list. Replaces the v0 `gtin` field. |
 | `market` | ISO country or exchange code of the read. |
@@ -28,7 +28,7 @@ Canonical JSON: keys sorted, UTF-8, no whitespace. One receipt per cleared read;
 - `hash` covers the canonical JSON of `{answer_hash, caller, cleared_at, kid, market, prev_hash, rule_version, seq, subject, subject_type, v, writer}`. `id` is not covered: it is derived from `hash`.
 - `id` = `rco:` + the first 20 characters of the lowercase RFC 4648 base32 encoding of the hash digest (20 × 5 = 100 bits).
 - `sig` = Ed25519 over the UTF-8 bytes of the `hash` string, base64url without padding.
-- `caller` = `sha256:` + hex sha256 of the UTF-8 value (`key:<key id>` for a customer key, `x402:<wallet address, lowercase>` for an x402 payer); empty string when unknown.
+- `caller` = `sha256:` + hex sha256 of the UTF-8 value (`key:<key id>` for a customer key); empty string when unknown.
 - `answer_hash` on Allooloo's gates = sha256 over the canonical JSON (keys sorted at every level, no whitespace) of the tool answer the agent received, without the `receipt` block the gate adds to point at this receipt.
 - Genesis `prev_hash` = `sha256:` + 64 zeros.
 
