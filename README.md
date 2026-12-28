@@ -15,7 +15,7 @@ Standard held by Allooloo Technologies Corp. · Open standard, MIT licence. — 
 
 | Path | What |
 |---|---|
-| `SPEC.md` | Receipt v1 — the frozen spec — and the v0 history format |
+| `SPEC.md` | Receipt v2 (current), receipt v1 (frozen) and the v0 history format |
 | `sdk/typescript/verify.ts` | reference `verify()`, `verifyChain()`, `carry()` — WebCrypto only |
 | `sdk/python/rco_verify.py` | reference `verify()`, `verify_chain()` — needs `cryptography` |
 | `sdk/go/verify.go` | reference `Verify()` — standard library only |
@@ -33,4 +33,4 @@ node sdk/typescript/cli.ts rco:4xvpzgxxmno5bfxxmv5h
 python sdk/python/rco_verify.py rco:4xvpzgxxmno5bfxxmv5h
 ```
 
-`verify(receipt, jwks)` is a pure function: recompute `hash` (and `id` for v1), check `sig` against `kid`. A receipt verifies forever without asking Allooloo anything.
+`verify(receipt, jwks)` is a pure function: recompute `hash` (and `id` for v1 and v2), check `sig` against `kid`. A receipt verifies forever without asking Allooloo anything.

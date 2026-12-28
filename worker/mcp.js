@@ -1,9 +1,9 @@
 // mcp.js — rco-door (RCO-MOVE, 2026-10-29: Allooloo Technologies Corp.). Streamable HTTP, stateless, JSON-RPC 2.0.
-//   write_receipt  — bearer token per writer; appends one chained, signed v1 receipt; idempotent on (writer, subject, subject_type, market,
+//   write_receipt  — bearer token per writer; appends one chained, signed receipt; idempotent on (writer, subject, subject_type, market,
 //                    rule_version, cleared_at, answer_hash); returns the receipt
-//   verify_receipt — public; by id (rco:… v1, dec_… v0); returns the receipt and the verification result
+//   verify_receipt — public; by id (rco:… v1 and v2, dec_… v0); returns the receipt and the verification result
 // Typed errors ride in the tool result as { code, message } with isError: true. Nothing is answered from memory.
-import { hashOf, idOf, decOf, idOk, sign, sha256hex, second, unb64u, PUBLIC } from "./chain.js";
+import { hashOf, idOf, decOf, idOk, sign, sha256hex, second, unb64u, PUBLIC, FIELDS } from "./chain.js";
 import { JWKS, ORIGIN, DEFINITION } from "./kit.js";
 import { keyFromValue } from "./register.js";
 
@@ -26,6 +26,7 @@ export const TOOLS = [
         rule_version: { type: "string", description: "the rule set and version the gate cleared under" },
         cleared_at: { type: "string", description: "RFC 3339 UTC; stored to the second; the door's clock when absent" },
         answer_hash: { type: "string", description: "sha256:<hex> of the canonical answer bytes the agent received" },
+        company_class: { type: "string", description: "the class of the company read, under Standard 10060: a class identifier, or not_yet_classed; left out when the read is not of one company" },
         caller: { type: "string", description: "who asked, when the gate knows it; stored only as its sha256" },
         caller_key: { type: "string", description: "the customer key the reader presented to the gate (RCO-Key); the door checks it and stores sha256(\"key:\" + key id) as caller" },
       },
@@ -84,7 +85,7 @@ function normalise(a) {
   const r = a || {};
   const t = r.cleared_at && !isNaN(Date.parse(r.cleared_at)) ? r.cleared_at : new Date().toISOString();
   return { subject: s(r.subject, 120), subject_type: s(r.subject_type, 24) && String(r.subject_type).trim().toLowerCase(), market: s(r.market, 16) && String(r.market).trim().toUpperCase(),
-    rule_version: s(r.rule_version, 160), cleared_at: second(t), answer_hash: s(r.answer_hash, 80) || "", caller_raw: s(r.caller, 200) };
+    rule_version: s(r.rule_version, 160), cleared_at: second(t), answer_hash: s(r.answer_hash, 80) || "", company_class: s(r.company_class, 40), caller_raw: s(r.caller, 200) };
 }
 
 // RCO-03: the tip of one chain (cm: the rows before RCO-03, chain NULL, and those written as 'cm'); a chain with no row yet starts at its genesis (chains table)
@@ -104,12 +105,14 @@ export async function writeReceipt(env, writer, args, callerHash, opts = {}) {  
   if (!r.subject_type || !/^[a-z0-9_-]{2,24}$/.test(r.subject_type)) return typed("invalid_receipt", "subject_type is required (isin | lei | gtin | …)");
   if (!r.rule_version) return typed("invalid_receipt", "rule_version is required");
   if (r.answer_hash && !HASH.test(r.answer_hash)) return typed("invalid_receipt", "answer_hash must be sha256:<64 hex>");
+  if (r.company_class && !/^[a-z][a-z0-9_-]{1,39}$/.test(r.company_class)) return typed("invalid_receipt", "company_class must be a class identifier of Standard 10060 (https://standard-10060.org/classes.json) or not_yet_classed");
   const chain = opts.chain || "cm";
   if (opts.subject_types && !String(opts.subject_types).split(",").map((x) => x.trim()).includes(r.subject_type)) return typed("subject_type_refused", `this key writes subject_type ${opts.subject_types} only; receipts are written per customer key and per subject type`, { chain, allowed: String(opts.subject_types).split(",") });
   // RCO-KEY-FO (2026-11-04): a subject type with a published id form is checked against it (fo-record = the ids the family-office door serves)
   if (SUBJECT_FORMATS[r.subject_type] && !SUBJECT_FORMATS[r.subject_type].test(r.subject)) return typed("invalid_subject", `subject is not a ${r.subject_type} id as the door serves them`, { subject_type: r.subject_type, form: SUBJECT_FORMS[r.subject_type] });
   const caller = callerHash !== undefined ? callerHash : r.caller_raw ? "sha256:" + (await sha256hex(r.caller_raw)) : "";
-  const base = { v: 1, writer, caller, subject: r.subject, subject_type: r.subject_type, market: r.market, rule_version: r.rule_version, cleared_at: r.cleared_at, answer_hash: r.answer_hash, kid: env.KID };
+  const v2 = chain === "cm";   // CMKG-REFIT-01: this chain writes version 2; a customer writer's own chain stays on version 1
+  const base = { v: v2 ? 2 : 1, writer, caller, subject: r.subject, subject_type: r.subject_type, market: r.market, rule_version: r.rule_version, cleared_at: r.cleared_at, answer_hash: r.answer_hash, ...(v2 ? { company_class: r.company_class } : {}), kid: env.KID };
   const idem = "sha256:" + (await sha256hex(JSON.stringify([writer, base.subject, base.subject_type, base.market, base.rule_version, base.cleared_at, base.answer_hash])));
   const have = await env.DB.prepare("SELECT * FROM receipts WHERE idem = ?1").bind(idem).first();
   if (have) return ok({ receipt: PUBLIC(have), idempotent: true, verify: `${ORIGIN}/receipts/${have.id}` });
@@ -122,8 +125,8 @@ export async function writeReceipt(env, writer, args, callerHash, opts = {}) {  
     const row = { ...base, seq: top.seq + 1, prev_hash: prev, chain };
     row.hash = await hashOf(row); row.id = chain === "cm" ? idOf(row.hash) : decOf(row.hash); row.sig = await sign(env, row.hash);
     try {
-      await env.DB.prepare("INSERT INTO receipts (seq,decision_id,v,id,caller,subject,subject_type,market,rule_version,cleared_at,answer_hash,writer,prev_hash,hash,sig,kid,idem,chain) VALUES (?1,?2,1,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)")
-        .bind(row.seq, row.id, row.id, row.caller, row.subject, row.subject_type, row.market, row.rule_version, row.cleared_at, row.answer_hash, row.writer, row.prev_hash, row.hash, row.sig, row.kid, idem, chain).run();
+      await env.DB.prepare("INSERT INTO receipts (seq,decision_id,v,id,caller,subject,subject_type,market,rule_version,cleared_at,answer_hash,writer,prev_hash,hash,sig,kid,idem,chain,company_class) VALUES (?1,?2,?18,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?19)")
+        .bind(row.seq, row.id, row.id, row.caller, row.subject, row.subject_type, row.market, row.rule_version, row.cleared_at, row.answer_hash, row.writer, row.prev_hash, row.hash, row.sig, row.kid, idem, chain, row.v, row.company_class ?? null).run();
       return ok({ receipt: PUBLIC(row), verify: `${ORIGIN}/receipts/${row.id}` });
     } catch (e) {
       const msg = String((e && e.message) || e);
@@ -144,18 +147,18 @@ async function sigOk(row, key) {
 export async function verifyReceipt(env, rid) {
   if (!env.DB) return typed("store_unavailable", "the receipt store is not bound on this door");
   const id = String(rid || "").trim();
-  if (!RID.test(id)) return typed("invalid_id", "id must look like rco:<20 base32> (v1) or dec_<hex> (v0)");
+  if (!RID.test(id)) return typed("invalid_id", "id must look like rco:<20 base32> (v1, v2) or dec_<hex> (v0)");
   const row = await env.DB.prepare("SELECT * FROM receipts WHERE decision_id = ?1").bind(id).first();
   if (!row) return typed("not_found", "no receipt with that id", { id });
   const recomputed = await hashOf(row);
   const key = JWKS.keys.find((k) => k.kid === row.kid) || null;
-  const v1 = Number(row.v) === 1;
+  const v1 = !!FIELDS[Number(row.v)];   // a version with a derived id
   const sig = await sigOk(row, key);
   const verification = { hash_ok: recomputed === row.hash, recomputed, ...(v1 ? { id_ok: idOk(row) } : {}), sig_ok: sig, kid: row.kid, chain: row.chain || "cm",
     note: sig === null ? "ledger-era v0 receipt: no signature on this record; its hash is chained and its original lodge sits in the ledger" : undefined };
   verification.valid = verification.hash_ok && (v1 ? verification.id_ok : true) && sig !== false;
-  const out = { receipt: PUBLIC(row), version: v1 ? 1 : 0, seq: row.seq, verification, key, keyring: `${ORIGIN}/.well-known/jwks.json`,
-    method: v1 ? "hash = sha256 over the canonical v1 receipt without hash, sig, id; id = rco: + base32 of the first 100 bits of hash (the cm chain) or dec_ + the first 24 hex of hash (receipts on a customer writer's own chain: gsc-hubs and agent-bev for gtin, fo-kg for fo-record); sig = Ed25519 over the hash string"
+  const out = { receipt: PUBLIC(row), version: v1 ? Number(row.v) : 0, seq: row.seq, verification, key, keyring: `${ORIGIN}/.well-known/jwks.json`,
+    method: v1 ? "hash = sha256 over the canonical v" + Number(row.v) + " receipt without hash, sig, id; id = rco: + base32 of the first 100 bits of hash (the cm chain) or dec_ + the first 24 hex of hash (receipts on a customer writer's own chain: gsc-hubs and agent-bev for gtin, fo-kg for fo-record); sig = Ed25519 over the hash string"
       : "hash = sha256 over canonical JSON of {actor_class, cleared_at, decision_id, gtin, market, prev_hash, rule_version, writer}; sig = Ed25519 over the hash string" };
   if (row.ledger_txn) out.ledger = { transaction_id: row.ledger_txn, lodged_hash: row.ledger_hash };
   return ok(out);

@@ -14,7 +14,9 @@ export const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padSt
 export const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 export const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
 const pick = (row, fields) => Object.fromEntries(fields.map((k) => [k, row[k] === undefined ? null : row[k]]));
-export const canonical = (row) => JSON.stringify(pick(row, Number(row.v) === 1 ? V1_FIELDS : V0_FIELDS));
+export const V2_FIELDS = [...V1_FIELDS, "company_class"].sort();   // CMKG-REFIT-01 (2026-12-28): version 1 and company_class
+export const FIELDS = { 1: V1_FIELDS, 2: V2_FIELDS };
+export const canonical = (row) => JSON.stringify(pick(row, FIELDS[Number(row.v)] || V0_FIELDS));
 export async function sha256hex(s) { return hex(await crypto.subtle.digest("SHA-256", typeof s === "string" ? enc.encode(s) : s)); }
 export async function hashOf(row) { return "sha256:" + (await sha256hex(canonical(row))); }
 const B32 = "abcdefghijklmnopqrstuvwxyz234567";
@@ -43,8 +45,8 @@ export async function sign(env, hash) { return b64u(await crypto.subtle.sign("Ed
 
 // The public shape of a stored row, by version. v0 keeps its own field names forever.
 export function PUBLIC(row) {
-  if (Number(row.v) === 1) return { v: 1, id: row.id, seq: row.seq, writer: row.writer, caller: row.caller, subject: row.subject, subject_type: row.subject_type, market: row.market,
-    rule_version: row.rule_version, cleared_at: row.cleared_at, answer_hash: row.answer_hash, prev_hash: row.prev_hash, hash: row.hash, sig: row.sig, kid: row.kid, chain: row.chain || "cm" };   // RCO-03: the chain (not in the hash)
+  if (FIELDS[Number(row.v)]) return { v: Number(row.v), id: row.id, seq: row.seq, writer: row.writer, caller: row.caller, subject: row.subject, subject_type: row.subject_type, market: row.market,
+    rule_version: row.rule_version, cleared_at: row.cleared_at, ...(Number(row.v) === 2 ? { company_class: row.company_class ?? null } : {}), answer_hash: row.answer_hash, prev_hash: row.prev_hash, hash: row.hash, sig: row.sig, kid: row.kid, chain: row.chain || "cm" };   // RCO-03: the chain (not in the hash)
   return { decision_id: row.decision_id, gtin: row.gtin, market: row.market, actor_class: row.actor_class, rule_version: row.rule_version,
     cleared_at: row.cleared_at, writer: row.writer, prev_hash: row.prev_hash, hash: row.hash, sig: row.sig, kid: row.kid };
 }

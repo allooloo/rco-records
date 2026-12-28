@@ -1,4 +1,19 @@
-# RCO receipt — specification v1 (frozen)
+# RCO receipt — specification v2 (current) and v1 (frozen)
+
+## Version 2 (2026-12-28)
+
+Version 1 with one field more, under the same hash rule.
+
+| Field | Meaning |
+|---|---|
+| `v` | `2` |
+| `company_class` | The class of the company read, under [Standard 10060](https://standard-10060.org/): a class identifier, or `not_yet_classed`. `null` when the read is not of one company, or the writer states none. |
+
+`hash` covers the canonical JSON of `{answer_hash, caller, cleared_at, company_class, kid, market, prev_hash, rule_version, seq, subject, subject_type, v, writer}`. Every other field, encoding and rule is that of version 1 below. Writes stay idempotent on the same seven fields.
+
+Version 2 is written on Allooloo's own chain from 2026-12-28, chained to the last version 1 `hash`: one chain. A customer writer's own chain stays on version 1. Every version 1 and version 0 receipt keeps its bytes and still verifies.
+
+## Version 1 (frozen)
 
 Licence: MIT. Operator of the reference chain: Allooloo Technologies Corp.
 

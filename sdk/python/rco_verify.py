@@ -1,4 +1,4 @@
-"""rco_verify — the reference verify() for RCO receipts (MIT). A pure function: recompute hash (and id for v1), check sig against kid.
+"""rco_verify — the reference verify() for RCO receipts (MIT). A pure function: recompute hash (and id for v1 and v2), check sig against kid.
 Needs `cryptography` for Ed25519. A receipt verifies forever without asking Allooloo anything.
 
     from rco_verify import verify
@@ -8,11 +8,13 @@ import base64, hashlib, json
 
 V0_FIELDS = ["actor_class", "cleared_at", "decision_id", "gtin", "market", "prev_hash", "rule_version", "writer"]
 V1_FIELDS = ["answer_hash", "caller", "cleared_at", "kid", "market", "prev_hash", "rule_version", "seq", "subject", "subject_type", "v", "writer"]
+V2_FIELDS = sorted(V1_FIELDS + ["company_class"])   # version 2 (2026-12-28): version 1 and the class of the company read, under Standard 10060
+FIELDS = {1: V1_FIELDS, 2: V2_FIELDS}
 GENESIS = "sha256:" + "0" * 64
 
 
 def canonical(receipt: dict) -> bytes:
-    fields = V1_FIELDS if receipt.get("v") == 1 else V0_FIELDS
+    fields = FIELDS.get(receipt.get("v"), V0_FIELDS)
     return json.dumps({k: receipt.get(k) for k in fields}, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
@@ -56,8 +58,8 @@ def sig_ok(receipt: dict, jwks: dict):
 
 def verify(receipt: dict, jwks: dict) -> dict:
     recomputed = hash_of(receipt)
-    out = {"version": 1 if receipt.get("v") == 1 else 0, "hash_ok": recomputed == receipt.get("hash"), "recomputed": recomputed,
-           "id_ok": id_ok(receipt) if receipt.get("v") == 1 else None, "sig_ok": sig_ok(receipt, jwks)}
+    out = {"version": receipt.get("v") if receipt.get("v") in FIELDS else 0, "hash_ok": recomputed == receipt.get("hash"), "recomputed": recomputed,
+           "id_ok": id_ok(receipt) if receipt.get("v") in FIELDS else None, "sig_ok": sig_ok(receipt, jwks)}
     out["valid"] = out["hash_ok"] and out["id_ok"] is not False and out["sig_ok"] is not False
     return out
 

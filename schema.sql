@@ -30,3 +30,5 @@ CREATE TABLE IF NOT EXISTS export_log (
   error  TEXT,
   at     TEXT NOT NULL
 );
+-- CMKG-REFIT-01 (2026-12-28): receipt version 2 carries the class of the company read, under Standard 10060
+ALTER TABLE receipts ADD COLUMN company_class TEXT;

@@ -1,4 +1,4 @@
-// verify.ts — the reference verify() for RCO receipts (MIT). A pure function over (receipt, jwks): recompute hash (and id for v1), check sig
+// verify.ts — the reference verify() for RCO receipts (MIT). A pure function over (receipt, jwks): recompute hash (and id for v1 and v2), check sig
 // against kid. WebCrypto only (Node 20+, Deno, Bun, browsers, Workers). A receipt verifies forever without asking Allooloo anything.
 //   import { verify } from "./verify.ts";  const result = await verify(receipt, jwks);  // { valid, hash_ok, id_ok, sig_ok, ... }
 // carry(receipt) returns the one value an order, trade or audit record should hold to point back at the read (RCO Link).
@@ -8,6 +8,9 @@ export type Receipt = Record<string, unknown> & { hash: string; sig?: string | n
 
 export const V0_FIELDS = ["actor_class", "cleared_at", "decision_id", "gtin", "market", "prev_hash", "rule_version", "writer"];
 export const V1_FIELDS = ["answer_hash", "caller", "cleared_at", "kid", "market", "prev_hash", "rule_version", "seq", "subject", "subject_type", "v", "writer"];
+export const V2_FIELDS = [...V1_FIELDS, "company_class"].sort();   // version 2 (2026-12-28): version 1 and the class of the company read, under Standard 10060
+const FIELDS: Record<number, string[]> = { 1: V1_FIELDS, 2: V2_FIELDS };
+const keyed = (r: Receipt) => r.v === 1 || r.v === 2;   // versions that carry a derived id
 export const GENESIS = "sha256:" + "0".repeat(64);
 const enc = new TextEncoder();
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -15,7 +18,7 @@ const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(
 
 // The field lists are already sorted; JSON.stringify keeps that order and writes no whitespace.
 export function canonical(r: Receipt): string {
-  const fields = r.v === 1 ? V1_FIELDS : V0_FIELDS;
+  const fields = FIELDS[r.v as number] || V0_FIELDS;
   return JSON.stringify(Object.fromEntries(fields.map((k) => [k, r[k] === undefined ? null : r[k]])));
 }
 export async function hashOf(r: Receipt): Promise<string> { return "sha256:" + hex(await crypto.subtle.digest("SHA-256", enc.encode(canonical(r)))); }
@@ -37,9 +40,9 @@ export async function sigOk(r: Receipt, jwks: Jwks): Promise<boolean | null> {
 export async function verify(r: Receipt, jwks: Jwks) {
   const recomputed = await hashOf(r);
   const hash_ok = recomputed === r.hash;
-  const id_ok = r.v === 1 ? (String(r.id || "").startsWith("dec_") ? "dec_" + String(r.hash).replace(/^sha256:/, "").slice(0, 24) : idOf(r.hash)) === r.id : null;   // RCO-03: dec_ ids on the gsc-hubs chain
+  const id_ok = keyed(r) ? (String(r.id || "").startsWith("dec_") ? "dec_" + String(r.hash).replace(/^sha256:/, "").slice(0, 24) : idOf(r.hash)) === r.id : null;   // RCO-03: dec_ ids on the gsc-hubs chain
   const sig_ok = await sigOk(r, jwks);
-  return { version: r.v === 1 ? 1 : 0, valid: hash_ok && id_ok !== false && sig_ok !== false, hash_ok, id_ok, sig_ok, recomputed };
+  return { version: keyed(r) ? (r.v as number) : 0, valid: hash_ok && id_ok !== false && sig_ok !== false, hash_ok, id_ok, sig_ok, recomputed };
 }
 export async function verifyChain(receipts: Receipt[], jwks: Jwks, prev: string | null = null) {
   for (const r of receipts) {

@@ -1,4 +1,4 @@
-// Package rco is the reference verify() for RCO receipts (MIT). A pure function over (receipt, jwks): recompute hash (and id for v1), check sig
+// Package rco is the reference verify() for RCO receipts (MIT). A pure function over (receipt, jwks): recompute hash (and id for v1 and v2), check sig
 // against kid. Standard library only. A receipt verifies forever without asking Allooloo anything.
 package rco
 
@@ -11,11 +11,15 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"sort"
+	"strconv"
 	"strings"
 )
 
 var V0Fields = []string{"actor_class", "cleared_at", "decision_id", "gtin", "market", "prev_hash", "rule_version", "writer"}
 var V1Fields = []string{"answer_hash", "caller", "cleared_at", "kid", "market", "prev_hash", "rule_version", "seq", "subject", "subject_type", "v", "writer"}
+
+// V2Fields is version 2 (2026-12-28): version 1 and the class of the company read, under Standard 10060.
+var V2Fields = append(append([]string(nil), V1Fields...), "company_class")
 
 const Genesis = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
@@ -35,21 +39,32 @@ type Receipt map[string]any
 
 func (r Receipt) str(k string) string { s, _ := r[k].(string); return s }
 
-func (r Receipt) isV1() bool {
+// version is 2, 1 or 0. A receipt of version 0 carries no v.
+func (r Receipt) version() int {
+	s := ""
 	switch v := r["v"].(type) {
 	case json.Number:
-		return v.String() == "1"
+		s = v.String()
 	case float64:
-		return v == 1
+		s = strconv.FormatFloat(v, 'f', -1, 64)
 	}
-	return false
+	switch s {
+	case "1":
+		return 1
+	case "2":
+		return 2
+	}
+	return 0
 }
 
 // Canonical is the canonical JSON the hash covers: the version's fields, keys sorted, no whitespace, UTF-8, nulls kept.
 func Canonical(r Receipt) []byte {
 	fields := V0Fields
-	if r.isV1() {
+	switch r.version() {
+	case 1:
 		fields = V1Fields
+	case 2:
+		fields = V2Fields
 	}
 	keys := append([]string(nil), fields...)
 	sort.Strings(keys)
@@ -119,8 +134,8 @@ type Result struct {
 func Verify(r Receipt, jwks JWKS) Result {
 	res := Result{Recomputed: HashOf(r)}
 	res.HashOK = res.Recomputed == r.str("hash")
-	if r.isV1() {
-		res.Version = 1
+	if n := r.version(); n > 0 {
+		res.Version = n
 		want := IDOf(r.str("hash"))
 		if strings.HasPrefix(r.str("id"), "dec_") { // RCO-03: the gsc-hubs chain's id rule
 			want = "dec_" + strings.TrimPrefix(r.str("hash"), "sha256:")[:24]
